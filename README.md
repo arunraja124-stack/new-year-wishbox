@@ -6,7 +6,16 @@ A tiny personalized New Year surprise website — one static page, no build step
 
 1. **Gift box** — tap to open, with confetti, a gentle chime, and a countdown to 2027.
 2. **Happy New Year** — a cute party-cat greeting.
-3. **Photobooth memory** — camera-flash reveal of a polaroid with your caption (you can add your own photo in Customize).
+3. **Photobooth memory** — camera-flash reveal of a polaroid slideshow with your
+   caption. Add many photos in Customize (saved on that device), or host photos
+   in this repo with a `photos.json` manifest so every receiver sees the surprise:
+
+   ```json
+   [
+     {"src": "photos/1.jpg", "caption": "First memory ✨"},
+     {"src": "photos/2.jpg", "caption": "Second memory 💖"}
+   ]
+   ```
 4. **Secret letter** — a wax-sealed envelope that opens into a personal letter.
 5. **Finale** — three wishes for the year, replay, and share.
 

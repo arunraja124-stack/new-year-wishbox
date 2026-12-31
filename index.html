@@ -97,6 +97,19 @@
   .polaroid .frame img{width:100%;height:100%;object-fit:cover;display:block}
   .polaroid .frame svg{width:100%;height:100%;display:block}
   .polaroid figcaption{font-family:"Comic Sans MS","Segoe Print",cursive;font-size:19px;padding-top:14px;color:#5b4350}
+  .polaroid{cursor:pointer}
+  .polaroid .frame img{animation:slideIn .55s ease}
+  @keyframes slideIn{from{opacity:.25;transform:scale(1.06)}to{opacity:1;transform:scale(1)}}
+  .slide-controls{display:flex;align-items:center;gap:14px;justify-content:center;margin-top:4px}
+  .slide-controls[hidden]{display:none}
+  .slide-btn{appearance:none;border:2px solid #ffc7d6;background:#fff;color:var(--pink-deep);cursor:pointer;
+    width:42px;height:42px;border-radius:50%;font-size:19px;font-weight:800;line-height:1;
+    box-shadow:0 8px 18px rgba(190,110,140,.18)}
+  .slide-btn:active{transform:scale(.93)}
+  .slide-dots{display:flex;gap:6px}
+  .slide-dots span{width:8px;height:8px;border-radius:50%;background:#f3cdd9;transition:all .3s}
+  .slide-dots span.on{background:var(--pink-deep);transform:scale(1.4)}
+  .slide-count{font-size:13px;font-weight:800;color:var(--muted);min-width:38px}
 
   /* ---------- envelope / letter ---------- */
   .envelope{position:relative;width:min(340px,88vw);height:225px;cursor:pointer;border:none;background:none;font:inherit}
@@ -143,9 +156,11 @@
     border:2px solid #f3dbe3;border-radius:12px;background:#fffafc;color:var(--ink)}
   .editor textarea{min-height:120px;resize:vertical;line-height:1.55}
   .editor input:focus,.editor textarea:focus{outline:none;border-color:var(--pink)}
-  .editor .photo-preview{display:none;width:100%;max-height:220px;object-fit:cover;border-radius:14px;
-    margin-top:10px;border:3px solid #ffe3ec}
-  .editor .photo-preview.show{display:block}
+  .editor .preview-strip{display:none;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .editor .preview-strip.show{display:flex}
+  .editor .preview-strip img{width:64px;height:64px;object-fit:cover;border-radius:12px;
+    border:3px solid #ffe3ec;cursor:pointer}
+  .editor .photo-count{font-size:13px;font-weight:700;color:var(--pink-deep);margin-top:8px}
   .editor .row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
   .editor .row .btn{flex:1}
   .toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);z-index:80;background:var(--ink);
@@ -235,6 +250,12 @@
       </div>
       <figcaption data-caption>Our first memory of 2027 ✨</figcaption>
     </figure>
+    <div class="slide-controls" id="slideControls" hidden>
+      <button type="button" class="slide-btn" id="slidePrev" aria-label="Previous photo">‹</button>
+      <div class="slide-dots" id="slideDots"></div>
+      <span class="slide-count" id="slideCount"></span>
+      <button type="button" class="slide-btn" id="slideNext" aria-label="Next photo">›</button>
+    </div>
     <p class="sub" id="photoHint">One tap, one flash — and a memory appears.</p>
     <button class="btn" id="flashBtn">Take the photo ⚡</button>
     <button class="btn ghost" id="photoNext" data-next hidden>Open the secret letter 💌</button>
@@ -290,9 +311,10 @@
     <input type="text" id="fFrom" maxlength="40" placeholder="e.g. Arun">
     <label for="fCaption">Photobooth caption</label>
     <input type="text" id="fCaption" maxlength="70" placeholder="Our first memory of 2027 ✨">
-    <label for="fPhoto">Photo for the polaroid (optional)</label>
-    <input type="file" id="fPhoto" accept="image/*">
-    <img class="photo-preview" id="photoPreview" alt="Your chosen photo preview">
+    <label for="fPhoto">Photos for the polaroid slideshow (optional — select many!)</label>
+    <input type="file" id="fPhoto" accept="image/*" multiple>
+    <div class="preview-strip" id="previewStrip"></div>
+    <p class="photo-count" id="photoCount"></p>
     <label for="fLetter">Secret New Year letter</label>
     <textarea id="fLetter" maxlength="1200"></textarea>
     <div class="row">
@@ -365,6 +387,9 @@
     screens.forEach(function(sc,idx){ sc.classList.toggle("active", idx===current); });
     dots.forEach(function(d,idx){ d.classList.toggle("on", idx===current); });
     window.scrollTo({top:0, behavior:"smooth"});
+    if (current !== 2 && typeof stopSlideshow === "function") stopSlideshow();
+    if (current === 2 && !document.getElementById("polaroid").hidden &&
+        typeof startSlideshow === "function") startSlideshow();
     if (current === screens.length-1) burst(140);
   }
   document.querySelectorAll("[data-next]").forEach(function(btn){
@@ -424,45 +449,140 @@
     setTimeout(function(){ show(1); }, 1150);
   });
 
-  /* photobooth flash + photo */
+  /* photobooth flash + photo slideshow */
   var polaroid = document.getElementById("polaroid");
   var photoDirty = false;
-  function setPolaroidPhoto(src){
+  var slides = [], slideIdx = 0, slideTimer = null;
+  var MAX_PHOTOS = 10;
+
+  function renderSlide(){
+    if (!slides.length) return;
     var frame = document.getElementById("polaroidFrame");
     frame.innerHTML = "";
     var img = document.createElement("img");
-    img.src = src; img.alt = "Your photobooth memory";
+    img.src = slides[slideIdx].src; img.alt = "Your photobooth memory " + (slideIdx+1);
     frame.appendChild(img);
-    var preview = document.getElementById("photoPreview");
-    if (preview){ preview.src = src; preview.classList.add("show"); }
+    var cap = slides[slideIdx].caption || state.caption;
+    document.querySelectorAll("[data-caption]").forEach(function(el){ el.textContent = cap; });
+    var controls = document.getElementById("slideControls");
+    controls.hidden = slides.length < 2;
+    document.getElementById("slideCount").textContent = (slideIdx+1) + " / " + slides.length;
+    var dots = document.getElementById("slideDots");
+    dots.innerHTML = "";
+    slides.forEach(function(_, i){
+      var d = document.createElement("span");
+      if (i === slideIdx) d.className = "on";
+      dots.appendChild(d);
+    });
+    renderPreviewStrip();
   }
-  /* restore photo: ?photo= link wins, then the photo saved on this device,
-     then a photo.jpg hosted next to this page (if one is ever added) */
-  (function restorePhoto(){
-    var fromLink = params.get("photo");
-    if (fromLink){ setPolaroidPhoto(fromLink); return; }
+  function setSlides(list){
+    slides = list.slice(0, MAX_PHOTOS);
+    slideIdx = 0;
+    renderSlide();
+  }
+  function saveDevicePhotos(){
+    var dataUrls = slides.filter(function(s){ return s.src.indexOf("data:") === 0; })
+                         .map(function(s){ return s.src; });
     try{
-      var saved = localStorage.getItem("wishbox-photo");
-      if (saved){ setPolaroidPhoto(saved); return; }
+      if (dataUrls.length) localStorage.setItem("wishbox-photos", JSON.stringify(dataUrls));
+      else localStorage.removeItem("wishbox-photos");
+      localStorage.removeItem("wishbox-photo");
+    }catch(e){ showToast("Photos romba perusu, device-la save panna mudiyala 🙏"); }
+  }
+  function renderPreviewStrip(){
+    var strip = document.getElementById("previewStrip");
+    var count = document.getElementById("photoCount");
+    if (!strip) return;
+    strip.innerHTML = "";
+    slides.forEach(function(s, i){
+      var t = document.createElement("img");
+      t.src = s.src; t.alt = "Photo " + (i+1) + " — tap to remove"; t.title = "Tap to remove";
+      t.addEventListener("click", function(){
+        slides.splice(i, 1);
+        if (slideIdx >= slides.length) slideIdx = Math.max(0, slides.length - 1);
+        saveDevicePhotos(); renderSlide();
+        showToast("Photo removed 🗑️");
+      });
+      strip.appendChild(t);
+    });
+    strip.classList.toggle("show", slides.length > 0);
+    count.textContent = slides.length
+      ? slides.length + (slides.length === 1 ? " photo" : " photos") + " ready — surprise slideshow-a varum 🎞️ (tap a photo to remove it)"
+      : "";
+  }
+  function miniFlash(){
+    var flash = document.getElementById("flash");
+    flash.style.transition = "none"; flash.style.opacity = ".85";
+    requestAnimationFrame(function(){
+      flash.style.transition = "opacity .5s ease"; flash.style.opacity = "0";
+    });
+  }
+  function goSlide(dir){
+    if (slides.length < 2) return;
+    slideIdx = (slideIdx + dir + slides.length) % slides.length;
+    miniFlash(); renderSlide();
+  }
+  function startSlideshow(){
+    stopSlideshow();
+    if (slides.length > 1){
+      slideTimer = setInterval(function(){ goSlide(1); }, 3000);
+    }
+  }
+  function stopSlideshow(){
+    if (slideTimer){ clearInterval(slideTimer); slideTimer = null; }
+  }
+  document.getElementById("slidePrev").addEventListener("click", function(e){
+    e.stopPropagation(); goSlide(-1); startSlideshow();
+  });
+  document.getElementById("slideNext").addEventListener("click", function(e){
+    e.stopPropagation(); goSlide(1); startSlideshow();
+  });
+  polaroid.addEventListener("click", function(){ goSlide(1); startSlideshow(); });
+
+  /* restore photos, in order:
+     1. ?photo= in the link
+     2. photos saved on this device (Customize upload)
+     3. photos.json hosted next to this page — receiver-kum theriyum!
+     4. a single photo.jpg hosted next to this page */
+  (function restorePhotos(){
+    var fromLink = params.get("photo");
+    if (fromLink){ setSlides([{src: fromLink}]); return; }
+    try{
+      var saved = JSON.parse(localStorage.getItem("wishbox-photos") || "null");
+      if (saved && saved.length){ setSlides(saved.map(function(src){ return {src: src}; })); return; }
+      var single = localStorage.getItem("wishbox-photo");
+      if (single){ setSlides([{src: single}]); return; }
     }catch(e){}
     if (window.fetch && location.protocol.indexOf("http") === 0){
-      fetch("photo.jpg", {method:"HEAD"}).then(function(r){
-        if (r.ok) setPolaroidPhoto("photo.jpg");
-      }).catch(function(){});
+      fetch("photos.json").then(function(r){
+        if (!r.ok) throw new Error("no manifest");
+        return r.json();
+      }).then(function(list){
+        var items = (list || []).map(function(it){
+          return typeof it === "string" ? {src: it} : {src: it.src, caption: it.caption};
+        }).filter(function(it){ return it.src; });
+        if (items.length) setSlides(items);
+        else throw new Error("empty manifest");
+      }).catch(function(){
+        fetch("photo.jpg", {method:"HEAD"}).then(function(r){
+          if (r.ok) setSlides([{src: "photo.jpg"}]);
+        }).catch(function(){});
+      });
     }
   })();
+
   function revealPhoto(){
-    var flash = document.getElementById("flash");
-    flash.style.transition = "none"; flash.style.opacity = "1";
-    requestAnimationFrame(function(){
-      flash.style.transition = "opacity .65s ease"; flash.style.opacity = "0";
-    });
+    miniFlash();
     polaroid.hidden = false;
     polaroid.classList.remove("reveal"); void polaroid.offsetWidth; polaroid.classList.add("reveal");
-    document.getElementById("photoHint").textContent = "A memory worth keeping 💖";
+    document.getElementById("photoHint").textContent = slides.length > 1
+      ? "Surprise! " + slides.length + " memories, one by one 💖"
+      : "A memory worth keeping 💖";
     document.getElementById("flashBtn").textContent = "Retake 📸";
     document.getElementById("photoNext").hidden = false;
     burst(60);
+    startSlideshow();
   }
   document.getElementById("flashBtn").addEventListener("click", revealPhoto);
 
@@ -528,31 +648,53 @@
       fCaption = document.getElementById("fCaption"), fLetter = document.getElementById("fLetter"),
       fPhoto = document.getElementById("fPhoto");
   document.getElementById("customizeBtn").addEventListener("click", function(){
+    renderPreviewStrip();
     fTo.value = state.to === DEFAULTS.to ? "" : state.to;
     fFrom.value = state.from; fCaption.value = state.caption; fLetter.value = state.letter;
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open","");
   });
   document.getElementById("editorCancel").addEventListener("click", function(){ dialog.close(); });
+  function shrinkPhoto(file){
+    return new Promise(function(resolve, reject){
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        var max = 800, scale = Math.min(1, max / Math.max(img.width, img.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.75));
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("bad image")); };
+      img.src = url;
+    });
+  }
   fPhoto.addEventListener("change", function(){
-    var file = fPhoto.files && fPhoto.files[0]; if (!file) return;
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function(){
-      /* shrink the photo so it can be saved on this device */
-      var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
-      var canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      var dataUrl = canvas.toDataURL("image/jpeg", 0.78);
-      URL.revokeObjectURL(url);
-      setPolaroidPhoto(dataUrl);
+    var files = Array.prototype.slice.call(fPhoto.files || []);
+    if (!files.length) return;
+    var room = MAX_PHOTOS - slides.length;
+    if (room <= 0){ showToast("Maximum " + MAX_PHOTOS + " photos dhaan 🙏"); return; }
+    if (files.length > room){
+      files = files.slice(0, room);
+      showToast("First " + room + " photos mattum eduthukitten (max " + MAX_PHOTOS + ")");
+    }
+    showToast("Photos add pandren… 📸");
+    var chain = Promise.resolve(), added = 0;
+    files.forEach(function(file){
+      chain = chain.then(function(){ return shrinkPhoto(file); })
+        .then(function(dataUrl){ slides.push({src: dataUrl}); added++; })
+        .catch(function(){});
+    });
+    chain.then(function(){
+      if (!added){ showToast("Andha photos open panna mudiyala, vera try pannu 🙏"); return; }
       photoDirty = true;
-      try{ localStorage.setItem("wishbox-photo", dataUrl); }catch(e){}
-      showToast("Photo added 📸 Save panna polaroid-la theriyum!");
-    };
-    img.onerror = function(){ showToast("Andha photo open panna mudiyala, vera photo try pannu 🙏"); };
-    img.src = url;
+      saveDevicePhotos();
+      renderSlide();
+      showToast(added + (added === 1 ? " photo" : " photos") + " added 🎞️ Save panna slideshow theriyum!");
+    });
+    fPhoto.value = "";
   });
   document.getElementById("editorSave").addEventListener("click", function(){
     state.to = fTo.value.trim() || DEFAULTS.to;
