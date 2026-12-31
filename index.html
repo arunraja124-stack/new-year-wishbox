@@ -406,6 +406,7 @@
     <label for="fPhoto">Photos for the polaroid slideshow (optional — select many!)</label>
     <input type="file" id="fPhoto" accept="image/*" multiple>
     <div class="preview-strip" id="previewStrip"></div>
+    <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
     <p class="photo-count" id="photoCount"></p>
     <label for="fLetter">Secret New Year letter</label>
     <textarea id="fLetter" maxlength="1200"></textarea>
@@ -564,6 +565,7 @@
 
   /* photobooth flash + photo slideshow */
   var polaroid = document.getElementById("polaroid");
+  var defaultFrameHTML = document.getElementById("polaroidFrame").innerHTML;
   var photoDirty = false;
   var slides = [], slideIdx = 0, slideTimer = null;
   var MAX_PHOTOS = 10;
@@ -663,6 +665,28 @@
     if (swiped){ swiped = false; return; }
     goSlide(1); startSlideshow();
   });
+
+  function clearPhotosFresh(){
+    try{
+      localStorage.removeItem("wishbox-photos");
+      localStorage.removeItem("wishbox-photo");
+    }catch(e){}
+    stopSlideshow();
+    slides = []; slideIdx = 0;
+    document.getElementById("polaroidFrame").innerHTML = defaultFrameHTML;
+    document.getElementById("slideControls").hidden = true;
+    var input = document.getElementById("fPhoto");
+    if (input) input.value = "";
+    renderPreviewStrip();
+  }
+  /* one-time fresh reset of previously device-saved photos */
+  try{
+    if (!localStorage.getItem("wishbox-photo-reset-v2")){
+      localStorage.removeItem("wishbox-photos");
+      localStorage.removeItem("wishbox-photo");
+      localStorage.setItem("wishbox-photo-reset-v2", "1");
+    }
+  }catch(e){}
 
   /* restore photos, in order:
      1. ?photo= in the link
@@ -1069,6 +1093,10 @@
       showToast(added + (added === 1 ? " photo" : " photos") + " added 🎞️ Save panna slideshow theriyum!");
     });
     fPhoto.value = "";
+  });
+  document.getElementById("removePhotosBtn").addEventListener("click", function(){
+    clearPhotosFresh();
+    showToast("Photos remove aayiduchu, fresh ✨");
   });
   document.getElementById("editorSave").addEventListener("click", function(){
     state.to = fTo.value.trim() || DEFAULTS.to;
