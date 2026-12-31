@@ -506,7 +506,10 @@
   function normalizePhotoLink(u){
     u = (u || "").trim();
     var drive = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=|thumbnail\?[^#]*id=)([\w-]+)/);
-    if (drive) return "https://drive.google.com/thumbnail?id=" + drive[1] + "&sz=w1600";
+    if (drive){
+      if (/netlify\.app$/.test(location.hostname)) return "/api/drive-photo?id=" + drive[1];
+      return "https://drive.google.com/thumbnail?id=" + drive[1] + "&sz=w1600";
+    }
     return u;
   }
   /* Drive image fallback chain: thumbnail -> lh3 -> uc */
