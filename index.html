@@ -251,6 +251,25 @@
     background:linear-gradient(160deg,#ffe3ec,#e6dcff);border-radius:3px}
   @keyframes wallIn{from{opacity:0;transform:translateY(34px) rotate(0deg) scale(.8)}
     to{opacity:1;transform:translateY(0) rotate(var(--tilt)) scale(1)}}
+
+  /* ===== midnight lock ===== */
+  #lockOverlay{position:fixed;inset:0;z-index:78;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%,rgba(58,47,115,.94),rgba(18,14,42,.97));
+    text-align:center;padding:24px}
+  #lockOverlay.show{display:flex}
+  .lock-card{color:#fff;max-width:360px;animation:pop .55s cubic-bezier(.2,1.4,.4,1)}
+  .lock-emoji{font-size:74px;animation:lockWiggle 2.2s ease-in-out infinite;display:inline-block}
+  @keyframes lockWiggle{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) translateY(-6px)}}
+  .lock-card h2{font-size:30px;margin:12px 0 8px}
+  .lock-card p{color:#e6dcff;line-height:1.55}
+  #lockCountdown{font-size:clamp(38px,11vw,54px);font-weight:900;letter-spacing:.04em;margin:18px 0 6px;
+    text-shadow:0 0 26px rgba(255,209,102,.9)}
+  .lock-check{display:flex;gap:10px;align-items:flex-start;background:#fff7fa;border:2px dashed #ffc7d6;
+    border-radius:14px;padding:12px 14px;font-weight:700;color:var(--ink);cursor:pointer}
+  .lock-check input{width:20px;height:20px;margin-top:1px;accent-color:var(--pink-deep)}
+  .gift-shake{animation:giftShake .5s ease-in-out}
+  @keyframes giftShake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px) rotate(-3deg)}
+    45%{transform:translateX(9px) rotate(3deg)}70%{transform:translateX(-6px)}}
   @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
 </style>
 </head>
@@ -259,6 +278,7 @@
 <canvas id="fireworks"></canvas>
 <div id="snow" aria-hidden="true"></div>
 <div class="shooting" id="shooting" aria-hidden="true"></div>
+<div id="lockOverlay" role="dialog" aria-label="Midnight lock"><div class="lock-card"><span class="lock-emoji">🔐</span><h2>Wait pannu, <span data-to>Someone Special</span>!</h2><p>Indha surprise sariya <b>12:00 midnight</b>-ku dhaan open aagum 🌙</p><div id="lockCountdown">--:--:--</div><p>2027 vara innum konja neram dhaan ✨</p><button class="btn" id="lockClose" style="margin-top:18px">Seri, wait pandren 💖</button></div></div>
 <div id="countOverlay" aria-hidden="true"><div><div id="countNum">3</div><div id="countLabel">Get ready…</div></div></div>
 <div id="flash"></div>
 
@@ -449,6 +469,7 @@
     <div class="preview-strip" id="previewStrip"></div>
     <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
     <p class="photo-count" id="photoCount"></p>
+    <label class="lock-check"><input type="checkbox" id="fLock"><span>🔐 Midnight lock — link 12:00-ku dhaan open aaganum</span></label>
     <label for="fLetter">Secret New Year letter</label>
     <textarea id="fLetter" maxlength="1200"></textarea>
     <div class="row">
@@ -478,6 +499,8 @@
     var v = params.get(k);
     state[k] = (v && v.trim()) ? v.slice(0, k==="letter" ? 1200 : 70) : DEFAULTS[k];
   });
+  state.lock = params.get("lock") === "1";
+  var demoMode = params.get("demo") === "1";
 
   function applyState(){
     document.querySelectorAll("[data-to]").forEach(function(el){ el.textContent = state.to; });
@@ -580,6 +603,13 @@
   /* gift */
   var gift = document.getElementById("gift"), giftOpened = false;
   document.getElementById("giftBtn").addEventListener("click", function(){
+    if (typeof isMidnightLocked === "function" && isMidnightLocked()){
+      showLockOverlay();
+      var wrap = document.getElementById("giftBtn");
+      wrap.classList.remove("gift-shake"); void wrap.offsetWidth; wrap.classList.add("gift-shake");
+      if (navigator.vibrate) navigator.vibrate([30,40,30]);
+      return;
+    }
     if (giftOpened) return; giftOpened = true;
     requestTiltPermission();
     gift.classList.add("open"); chime(); burst(170);
@@ -818,6 +848,7 @@
     u.searchParams.set("from", state.from);
     u.searchParams.set("caption", state.caption);
     u.searchParams.set("letter", state.letter);
+    if (state.lock) u.searchParams.set("lock", "1");
     return u.toString();
   }
   function copyText(text, okMsg){
@@ -1205,15 +1236,79 @@
     });
   }
 
+
+  /* ===== midnight lock + auto blast ===== */
+  var MIDNIGHT_2027 = new Date(2027, 0, 1, 0, 0, 0);
+  function isMidnightLocked(){
+    return state.lock && !demoMode && new Date() < MIDNIGHT_2027;
+  }
+  var lockTimer = null;
+  function pad2(n){ return (n < 10 ? "0" : "") + n; }
+  function updateLockCountdown(){
+    var diff = MIDNIGHT_2027 - new Date();
+    var el = document.getElementById("lockCountdown");
+    if (diff <= 0){
+      el.textContent = "00:00:00";
+      hideLockOverlay();
+      return;
+    }
+    var h = Math.floor(diff/36e5), m = Math.floor(diff/6e4)%60, sec = Math.floor(diff/1e3)%60;
+    el.textContent = pad2(h) + ":" + pad2(m) + ":" + pad2(sec);
+  }
+  function showLockOverlay(){
+    document.getElementById("lockOverlay").classList.add("show");
+    updateLockCountdown();
+    clearInterval(lockTimer);
+    lockTimer = setInterval(updateLockCountdown, 500);
+  }
+  function hideLockOverlay(){
+    document.getElementById("lockOverlay").classList.remove("show");
+    clearInterval(lockTimer);
+  }
+  document.getElementById("lockClose").addEventListener("click", hideLockOverlay);
+  function midnightBell(){
+    try{
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      var ac = new AC();
+      [0, .55, 1.1, 1.65].forEach(function(delay, i){
+        var o = ac.createOscillator(), g = ac.createGain();
+        var t = ac.currentTime + delay;
+        o.type = "sine"; o.frequency.value = i === 3 ? 1318.5 : 1046.5;
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(.16, t + .03);
+        g.gain.exponentialRampToValueAtTime(.0001, t + 1.6);
+        o.connect(g).connect(ac.destination);
+        o.start(t); o.stop(t + 1.7);
+      });
+    }catch(e){}
+  }
+  (function midnightWatcher(){
+    var diff = MIDNIGHT_2027 - new Date();
+    if (diff <= 0 || diff > 1000*60*60*24) return;
+    setTimeout(function(){
+      hideLockOverlay();
+      midnightBell();
+      launchFireworks(14);
+      cannonBlast();
+      setTimeout(cannonBlast, 900);
+      burst(220);
+      showToast("🎆 Happy New Year 2027! Gift open pannu!");
+      if (navigator.vibrate) navigator.vibrate([120,60,120,60,220]);
+    }, diff);
+  })();
+
   /* editor */
   var dialog = document.getElementById("editorDialog");
   var fTo = document.getElementById("fTo"), fFrom = document.getElementById("fFrom"),
       fCaption = document.getElementById("fCaption"), fLetter = document.getElementById("fLetter"),
+      fLock = document.getElementById("fLock"),
       fPhoto = document.getElementById("fPhoto");
   document.getElementById("customizeBtn").addEventListener("click", function(){
     renderPreviewStrip();
     fTo.value = state.to === DEFAULTS.to ? "" : state.to;
     fFrom.value = state.from; fCaption.value = state.caption; fLetter.value = state.letter;
+    fLock.checked = !!state.lock;
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open","");
   });
   document.getElementById("editorCancel").addEventListener("click", function(){ dialog.close(); });
@@ -1268,6 +1363,7 @@
     state.from = fFrom.value.trim() || DEFAULTS.from;
     state.caption = fCaption.value.trim() || DEFAULTS.caption;
     state.letter = fLetter.value.trim() || DEFAULTS.letter;
+    state.lock = fLock.checked;
     applyState();
     history.replaceState(null, "", personalLink());
     dialog.close();
