@@ -143,6 +143,9 @@
     border:2px solid #f3dbe3;border-radius:12px;background:#fffafc;color:var(--ink)}
   .editor textarea{min-height:120px;resize:vertical;line-height:1.55}
   .editor input:focus,.editor textarea:focus{outline:none;border-color:var(--pink)}
+  .editor .photo-preview{display:none;width:100%;max-height:220px;object-fit:cover;border-radius:14px;
+    margin-top:10px;border:3px solid #ffe3ec}
+  .editor .photo-preview.show{display:block}
   .editor .row{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap}
   .editor .row .btn{flex:1}
   .toast{position:fixed;left:50%;bottom:96px;transform:translate(-50%,20px);z-index:80;background:var(--ink);
@@ -280,15 +283,16 @@
 <dialog id="editorDialog" aria-labelledby="editorTitle">
   <form class="editor" method="dialog" id="editorForm">
     <h2 id="editorTitle">Make it personal 🎁</h2>
-    <p class="hint">Fill these in, then copy your personal link and send it. The name, caption and letter travel inside the link itself.</p>
+    <p class="hint">Fill these in, then copy your personal link and send it. The name, caption and letter travel inside the link itself. Your photo is saved on this device and appears in the polaroid right away.</p>
     <label for="fTo">Recipient's name / nickname</label>
     <input type="text" id="fTo" maxlength="40" placeholder="e.g. Priya">
     <label for="fFrom">Your name (sender)</label>
     <input type="text" id="fFrom" maxlength="40" placeholder="e.g. Arun">
     <label for="fCaption">Photobooth caption</label>
     <input type="text" id="fCaption" maxlength="70" placeholder="Our first memory of 2027 ✨">
-    <label for="fPhoto">Photo for the polaroid (optional, preview here)</label>
+    <label for="fPhoto">Photo for the polaroid (optional)</label>
     <input type="file" id="fPhoto" accept="image/*">
+    <img class="photo-preview" id="photoPreview" alt="Your chosen photo preview">
     <label for="fLetter">Secret New Year letter</label>
     <textarea id="fLetter" maxlength="1200"></textarea>
     <div class="row">
@@ -420,9 +424,34 @@
     setTimeout(function(){ show(1); }, 1150);
   });
 
-  /* photobooth flash */
+  /* photobooth flash + photo */
   var polaroid = document.getElementById("polaroid");
-  document.getElementById("flashBtn").addEventListener("click", function(){
+  var photoDirty = false;
+  function setPolaroidPhoto(src){
+    var frame = document.getElementById("polaroidFrame");
+    frame.innerHTML = "";
+    var img = document.createElement("img");
+    img.src = src; img.alt = "Your photobooth memory";
+    frame.appendChild(img);
+    var preview = document.getElementById("photoPreview");
+    if (preview){ preview.src = src; preview.classList.add("show"); }
+  }
+  /* restore photo: ?photo= link wins, then the photo saved on this device,
+     then a photo.jpg hosted next to this page (if one is ever added) */
+  (function restorePhoto(){
+    var fromLink = params.get("photo");
+    if (fromLink){ setPolaroidPhoto(fromLink); return; }
+    try{
+      var saved = localStorage.getItem("wishbox-photo");
+      if (saved){ setPolaroidPhoto(saved); return; }
+    }catch(e){}
+    if (window.fetch && location.protocol.indexOf("http") === 0){
+      fetch("photo.jpg", {method:"HEAD"}).then(function(r){
+        if (r.ok) setPolaroidPhoto("photo.jpg");
+      }).catch(function(){});
+    }
+  })();
+  function revealPhoto(){
     var flash = document.getElementById("flash");
     flash.style.transition = "none"; flash.style.opacity = "1";
     requestAnimationFrame(function(){
@@ -431,10 +460,11 @@
     polaroid.hidden = false;
     polaroid.classList.remove("reveal"); void polaroid.offsetWidth; polaroid.classList.add("reveal");
     document.getElementById("photoHint").textContent = "A memory worth keeping 💖";
-    this.textContent = "Retake 📸";
+    document.getElementById("flashBtn").textContent = "Retake 📸";
     document.getElementById("photoNext").hidden = false;
     burst(60);
-  });
+  }
+  document.getElementById("flashBtn").addEventListener("click", revealPhoto);
 
   /* envelope */
   var env = document.getElementById("envelope"), envOpened = false;
@@ -506,11 +536,23 @@
   fPhoto.addEventListener("change", function(){
     var file = fPhoto.files && fPhoto.files[0]; if (!file) return;
     var url = URL.createObjectURL(file);
-    document.getElementById("polaroidFrame").innerHTML = "";
-    var img = document.createElement("img");
-    img.src = url; img.alt = "Your photobooth memory";
-    document.getElementById("polaroidFrame").appendChild(img);
-    showToast("Photo added to the polaroid 📸 (preview on this device)");
+    var img = new Image();
+    img.onload = function(){
+      /* shrink the photo so it can be saved on this device */
+      var max = 720, scale = Math.min(1, max / Math.max(img.width, img.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      var dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+      URL.revokeObjectURL(url);
+      setPolaroidPhoto(dataUrl);
+      photoDirty = true;
+      try{ localStorage.setItem("wishbox-photo", dataUrl); }catch(e){}
+      showToast("Photo added 📸 Save panna polaroid-la theriyum!");
+    };
+    img.onerror = function(){ showToast("Andha photo open panna mudiyala, vera photo try pannu 🙏"); };
+    img.src = url;
   });
   document.getElementById("editorSave").addEventListener("click", function(){
     state.to = fTo.value.trim() || DEFAULTS.to;
@@ -521,7 +563,14 @@
     history.replaceState(null, "", personalLink());
     dialog.close();
     copyText(personalLink(), "Personal link copied! Send it to " + state.to + " 🎁");
-    show(0);
+    if (photoDirty){
+      /* jump straight to the polaroid so the new photo is seen at once */
+      photoDirty = false;
+      show(2);
+      setTimeout(revealPhoto, 350);
+    } else {
+      show(0);
+    }
   });
 })();
 </script>
