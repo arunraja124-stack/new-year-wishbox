@@ -464,7 +464,7 @@
     <input type="text" id="fFrom" maxlength="40" placeholder="e.g. Arun">
     <label for="fCaption">Photobooth caption</label>
     <input type="text" id="fCaption" maxlength="70" placeholder="Our first memory of 2027 ✨">
-    <label for="fPhoto">Photos for the polaroid slideshow (optional — select many!)</label>
+    <label for="fPhoto">Photos (auto upload — friend-kum theriyum! 🚀)</label>
     <input type="file" id="fPhoto" accept="image/*" multiple>
     <div class="preview-strip" id="previewStrip"></div>
     <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
@@ -1348,6 +1348,71 @@
       img.src = url;
     });
   }
+
+  /* auto upload to free cloud hosts (catbox -> uguu -> tmpfiles 48h) */
+  function dataUrlToBlob(dataUrl){
+    var parts = dataUrl.split(",");
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
+    var bin = atob(parts[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], {type: mime});
+  }
+  function fetchTimeout(url, options, ms){
+    return new Promise(function(resolve, reject){
+      var ctrl = window.AbortController ? new AbortController() : null;
+      if (ctrl) options.signal = ctrl.signal;
+      var timer = setTimeout(function(){
+        if (ctrl) ctrl.abort();
+        reject(new Error("timeout"));
+      }, ms);
+      fetch(url, options).then(function(r){
+        clearTimeout(timer); resolve(r);
+      }, function(e){ clearTimeout(timer); reject(e); });
+    });
+  }
+  function uploadPhotoCloud(dataUrl){
+    var blob = dataUrlToBlob(dataUrl);
+    function tryCatbox(){
+      var fd = new FormData();
+      fd.append("reqtype", "fileupload");
+      fd.append("fileToUpload", blob, "wishbox-photo.jpg");
+      return fetchTimeout("https://catbox.moe/user/api.php", {method:"POST", body:fd}, 25000)
+        .then(function(r){ return r.text(); })
+        .then(function(t){
+          t = (t || "").trim();
+          if (/^https:\/\/files\.catbox\.moe\//.test(t)) return {url:t};
+          throw new Error("catbox failed");
+        });
+    }
+    function tryUguu(){
+      var fd = new FormData();
+      fd.append("files[]", blob, "wishbox-photo.jpg");
+      return fetchTimeout("https://uguu.se/upload", {method:"POST", body:fd}, 25000)
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          var url = j && j.files && j.files[0] && j.files[0].url;
+          if (url && /^https?:\/\//.test(url)) return {url:url};
+          throw new Error("uguu failed");
+        });
+    }
+    function tryTmpfiles(){
+      var fd = new FormData();
+      fd.append("file", blob, "wishbox-photo.jpg");
+      fd.append("expire", "172800");
+      return fetchTimeout("https://tmpfiles.org/api/v1/upload", {method:"POST", body:fd}, 25000)
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          var url = j && j.data && j.data.url;
+          if (!url) throw new Error("tmpfiles failed");
+          /* viewer URL -> direct download URL */
+          url = url.replace("tmpfiles.org/", "tmpfiles.org/dl/");
+          return {url:url, temporary:true};
+        });
+    }
+    return tryCatbox().catch(tryUguu).catch(tryTmpfiles).catch(function(){ return null; });
+  }
+
   fPhoto.addEventListener("change", function(){
     var files = Array.prototype.slice.call(fPhoto.files || []);
     if (!files.length) return;
@@ -1357,11 +1422,24 @@
       files = files.slice(0, room);
       showToast("First " + room + " photos mattum eduthukitten (max " + MAX_PHOTOS + ")");
     }
-    showToast("Photos add pandren… 📸");
-    var chain = Promise.resolve(), added = 0;
+    showToast("Photos auto upload pandren… 🚀 konjam wait pannu");
+    var chain = Promise.resolve(), added = 0, uploaded = 0, temporary = 0;
     files.forEach(function(file){
       chain = chain.then(function(){ return shrinkPhoto(file); })
-        .then(function(dataUrl){ slides.push({src: dataUrl}); added++; })
+        .then(function(dataUrl){
+          return uploadPhotoCloud(dataUrl).then(function(result){
+            if (result && result.url){
+              slides.push({src: result.url});
+              if (state.photoLinks.indexOf(result.url) === -1) state.photoLinks.push(result.url);
+              fPhotoLinks.value = state.photoLinks.join("\n");
+              uploaded++;
+              if (result.temporary) temporary++;
+            } else {
+              slides.push({src: dataUrl});
+            }
+            added++;
+          });
+        })
         .catch(function(){});
     });
     chain.then(function(){
@@ -1369,7 +1447,14 @@
       photoDirty = true;
       saveDevicePhotos();
       renderSlide();
-      showToast(added + (added === 1 ? " photo" : " photos") + " added 🎞️ Save panna slideshow theriyum!");
+      if (uploaded === added && !temporary){
+        showToast("✅ " + added + (added === 1 ? " photo" : " photos") + " auto upload aayiduchu — friend-kum theriyum!");
+      } else if (uploaded > 0){
+        showToast("✅ " + uploaded + "/" + added + " photos upload aayiduchu" +
+          (temporary ? " (48 hours valid)" : "") + " — Save pannidu!");
+      } else {
+        showToast("⚠️ Auto upload mudiyala, photo indha phone-la mattum irukkum. Photo link paste pannu 🙏");
+      }
     });
     fPhoto.value = "";
   });
