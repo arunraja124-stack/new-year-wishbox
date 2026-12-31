@@ -469,6 +469,9 @@
     <div class="preview-strip" id="previewStrip"></div>
     <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
     <p class="photo-count" id="photoCount"></p>
+    <label for="fPhotoLinks">Photo links (friend-kum theriyum! 🔗)</label>
+    <textarea id="fPhotoLinks" rows="3" placeholder="Direct image link, oru line-ku onnu&#10;https://i.postimg.cc/xxxx/photo.jpg"></textarea>
+    <p class="hint">Photo-va postimages.org / imgbb.com-la free upload panni, <b>Direct link</b> (.jpg / .png mudiyuradhu) inga paste pannu. Google Drive share link-um work aagum (Anyone with link veikanum).</p>
     <label class="lock-check"><input type="checkbox" id="fLock"><span>🔐 Midnight lock — link 12:00-ku dhaan open aaganum</span></label>
     <label for="fLetter">Secret New Year letter</label>
     <textarea id="fLetter" maxlength="1200"></textarea>
@@ -500,6 +503,16 @@
     state[k] = (v && v.trim()) ? v.slice(0, k==="letter" ? 1200 : 70) : DEFAULTS[k];
   });
   state.lock = params.get("lock") === "1";
+  function normalizePhotoLink(u){
+    u = (u || "").trim();
+    var drive = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
+    if (drive) return "https://drive.google.com/uc?export=view&id=" + drive[1];
+    return u;
+  }
+  state.photoLinks = (params.get("photos") || "").split("|")
+    .map(normalizePhotoLink)
+    .filter(function(u){ return /^https?:\/\//.test(u); })
+    .slice(0, 10);
   var demoMode = params.get("demo") === "1";
 
   function applyState(){
@@ -768,6 +781,10 @@
   (function restorePhotos(){
     var fromLink = params.get("photo");
     if (fromLink){ setSlides([{src: fromLink}]); return; }
+    if (state.photoLinks.length){
+      setSlides(state.photoLinks.map(function(src){ return {src: src}; }));
+      return;
+    }
     try{
       var saved = JSON.parse(localStorage.getItem("wishbox-photos") || "null");
       if (saved && saved.length){ setSlides(saved.map(function(src){ return {src: src}; })); return; }
@@ -849,6 +866,7 @@
     u.searchParams.set("caption", state.caption);
     u.searchParams.set("letter", state.letter);
     if (state.lock) u.searchParams.set("lock", "1");
+    if (state.photoLinks && state.photoLinks.length) u.searchParams.set("photos", state.photoLinks.join("|"));
     return u.toString();
   }
   function copyText(text, okMsg){
@@ -1302,13 +1320,14 @@
   var dialog = document.getElementById("editorDialog");
   var fTo = document.getElementById("fTo"), fFrom = document.getElementById("fFrom"),
       fCaption = document.getElementById("fCaption"), fLetter = document.getElementById("fLetter"),
-      fLock = document.getElementById("fLock"),
+      fLock = document.getElementById("fLock"), fPhotoLinks = document.getElementById("fPhotoLinks"),
       fPhoto = document.getElementById("fPhoto");
   document.getElementById("customizeBtn").addEventListener("click", function(){
     renderPreviewStrip();
     fTo.value = state.to === DEFAULTS.to ? "" : state.to;
     fFrom.value = state.from; fCaption.value = state.caption; fLetter.value = state.letter;
     fLock.checked = !!state.lock;
+    fPhotoLinks.value = (state.photoLinks || []).join("\n");
     if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open","");
   });
   document.getElementById("editorCancel").addEventListener("click", function(){ dialog.close(); });
@@ -1364,6 +1383,19 @@
     state.caption = fCaption.value.trim() || DEFAULTS.caption;
     state.letter = fLetter.value.trim() || DEFAULTS.letter;
     state.lock = fLock.checked;
+    var newLinks = fPhotoLinks.value.split(/\n+/)
+      .map(normalizePhotoLink)
+      .filter(function(u){ return /^https?:\/\//.test(u); })
+      .slice(0, MAX_PHOTOS);
+    if (newLinks.join("|") !== (state.photoLinks || []).join("|")){
+      state.photoLinks = newLinks;
+      if (newLinks.length){
+        setSlides(newLinks.map(function(src){ return {src: src}; }));
+        photoDirty = true;
+      } else if (slides.length && slides[0].src.indexOf("data:") !== 0){
+        clearPhotosFresh();
+      }
+    }
     applyState();
     history.replaceState(null, "", personalLink());
     dialog.close();
