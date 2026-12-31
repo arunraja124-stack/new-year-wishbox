@@ -464,7 +464,7 @@
     <input type="text" id="fFrom" maxlength="40" placeholder="e.g. Arun">
     <label for="fCaption">Photobooth caption</label>
     <input type="text" id="fCaption" maxlength="70" placeholder="Our first memory of 2027 ✨">
-    <label for="fPhoto">Photos (auto upload — friend-kum theriyum! 🚀)</label>
+    <label for="fPhoto">Photos (manual — indha phone-la mattum preview)</label>
     <input type="file" id="fPhoto" accept="image/*" multiple>
     <div class="preview-strip" id="previewStrip"></div>
     <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
@@ -1469,24 +1469,11 @@
       files = files.slice(0, room);
       showToast("First " + room + " photos mattum eduthukitten (max " + MAX_PHOTOS + ")");
     }
-    showToast("Photos auto upload pandren… 🚀 konjam wait pannu");
-    var chain = Promise.resolve(), added = 0, uploaded = 0, temporary = 0;
+    showToast("Photos add pandren… 📸");
+    var chain = Promise.resolve(), added = 0;
     files.forEach(function(file){
       chain = chain.then(function(){ return shrinkPhoto(file); })
-        .then(function(dataUrl){
-          return uploadPhotoCloud(dataUrl).then(function(result){
-            if (result && result.url){
-              slides.push({src: result.url});
-              if (state.photoLinks.indexOf(result.url) === -1) state.photoLinks.push(result.url);
-              fPhotoLinks.value = state.photoLinks.join("\n");
-              uploaded++;
-              if (result.temporary) temporary++;
-            } else {
-              slides.push({src: dataUrl});
-            }
-            added++;
-          });
-        })
+        .then(function(dataUrl){ slides.push({src: dataUrl}); added++; })
         .catch(function(){});
     });
     chain.then(function(){
@@ -1494,14 +1481,7 @@
       photoDirty = true;
       saveDevicePhotos();
       renderSlide();
-      if (uploaded === added && !temporary){
-        showToast("✅ " + added + (added === 1 ? " photo" : " photos") + " auto upload aayiduchu — friend-kum theriyum!");
-      } else if (uploaded > 0){
-        showToast("✅ " + uploaded + "/" + added + " photos upload aayiduchu" +
-          (temporary ? " (konja neram valid, seekiram anupidu)" : "") + " — Save pannidu!");
-      } else {
-        showToast("⚠️ Auto upload mudiyala, photo indha phone-la mattum irukkum. Photo link paste pannu 🙏");
-      }
+      showToast(added + (added === 1 ? " photo" : " photos") + " added 🎞️ Friend-ku theriyanum-na keezha photo link paste pannu");
     });
     fPhoto.value = "";
   });
