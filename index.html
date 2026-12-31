@@ -505,10 +505,26 @@
   state.lock = params.get("lock") === "1";
   function normalizePhotoLink(u){
     u = (u || "").trim();
-    var drive = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/);
-    if (drive) return "https://drive.google.com/uc?export=view&id=" + drive[1];
+    var drive = u.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?[^#]*id=|thumbnail\?[^#]*id=)([\w-]+)/);
+    if (drive) return "https://drive.google.com/thumbnail?id=" + drive[1] + "&sz=w1600";
     return u;
   }
+  /* Drive image fallback chain: thumbnail -> lh3 -> uc */
+  document.addEventListener("error", function(e){
+    var img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.src) return;
+    var m = img.src.match(/drive\.google\.com\/thumbnail\?id=([\w-]+)/);
+    if (m && !img.dataset.driveFallback){
+      img.dataset.driveFallback = "1";
+      img.src = "https://lh3.googleusercontent.com/d/" + m[1] + "=w1600";
+      return;
+    }
+    var m2 = img.src.match(/lh3\.googleusercontent\.com\/d\/([\w-]+)/);
+    if (m2 && img.dataset.driveFallback === "1"){
+      img.dataset.driveFallback = "2";
+      img.src = "https://drive.google.com/uc?export=view&id=" + m2[1];
+    }
+  }, true);
   state.photoLinks = (params.get("photos") || "").split("|")
     .map(normalizePhotoLink)
     .filter(function(u){ return /^https?:\/\//.test(u); })
