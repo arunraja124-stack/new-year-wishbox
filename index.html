@@ -1349,7 +1349,7 @@
     });
   }
 
-  /* auto upload to free cloud hosts (catbox -> uguu -> tmpfiles 48h) */
+  /* auto upload to free cloud hosts; every URL is image-load verified */
   function dataUrlToBlob(dataUrl){
     var parts = dataUrl.split(",");
     var mime = (parts[0].match(/:(.*?);/) || [])[1] || "image/jpeg";
@@ -1371,46 +1371,60 @@
       }, function(e){ clearTimeout(timer); reject(e); });
     });
   }
+  function verifyImage(url){
+    return new Promise(function(resolve, reject){
+      var img = new Image();
+      var timer = setTimeout(function(){ reject(new Error("image timeout")); }, 15000);
+      img.onload = function(){ clearTimeout(timer); resolve(url); };
+      img.onerror = function(){ clearTimeout(timer); reject(new Error("image broken")); };
+      img.src = url;
+    });
+  }
   function uploadPhotoCloud(dataUrl){
     var blob = dataUrlToBlob(dataUrl);
-    function tryCatbox(){
+    function catboxForm(){
       var fd = new FormData();
       fd.append("reqtype", "fileupload");
       fd.append("fileToUpload", blob, "wishbox-photo.jpg");
-      return fetchTimeout("https://catbox.moe/user/api.php", {method:"POST", body:fd}, 25000)
-        .then(function(r){ return r.text(); })
-        .then(function(t){
-          t = (t || "").trim();
-          if (/^https:\/\/files\.catbox\.moe\//.test(t)) return {url:t};
-          throw new Error("catbox failed");
-        });
+      return fd;
     }
-    function tryUguu(){
+    function uguuForm(){
       var fd = new FormData();
       fd.append("files[]", blob, "wishbox-photo.jpg");
-      return fetchTimeout("https://uguu.se/upload", {method:"POST", body:fd}, 25000)
-        .then(function(r){ return r.json(); })
-        .then(function(j){
-          var url = j && j.files && j.files[0] && j.files[0].url;
-          if (url && /^https?:\/\//.test(url)) return {url:url};
-          throw new Error("uguu failed");
-        });
+      return fd;
     }
-    function tryTmpfiles(){
+    function litterForm(){
       var fd = new FormData();
-      fd.append("file", blob, "wishbox-photo.jpg");
-      fd.append("expire", "172800");
-      return fetchTimeout("https://tmpfiles.org/api/v1/upload", {method:"POST", body:fd}, 25000)
+      fd.append("reqtype", "fileupload");
+      fd.append("time", "72h");
+      fd.append("fileToUpload", blob, "wishbox-photo.jpg");
+      return fd;
+    }
+    function textUrl(promise, pattern){
+      return promise.then(function(r){ return r.text(); }).then(function(t){
+        t = (t || "").trim();
+        var m = t.match(pattern);
+        if (!m) throw new Error("no url");
+        return verifyImage(m[0]).then(function(url){ return {url:url}; });
+      });
+    }
+    function tryUguu(url){
+      return fetchTimeout(url, {method:"POST", body:uguuForm()}, 25000)
         .then(function(r){ return r.json(); })
         .then(function(j){
-          var url = j && j.data && j.data.url;
-          if (!url) throw new Error("tmpfiles failed");
-          /* viewer URL -> direct download URL */
-          url = url.replace("tmpfiles.org/", "tmpfiles.org/dl/");
-          return {url:url, temporary:true};
+          var u = j && j.files && j.files[0] && j.files[0].url;
+          if (!u) throw new Error("uguu failed");
+          return verifyImage(u).then(function(url){ return {url:url, temporary:true}; });
         });
     }
-    return tryCatbox().catch(tryUguu).catch(tryTmpfiles).catch(function(){ return null; });
+    var catboxPattern = /https:\/\/files\.catbox\.moe\/[A-Za-z0-9._-]+/;
+    var litterPattern = /https:\/\/litter\.catbox\.moe\/[A-Za-z0-9._-]+/;
+    return tryUguu("https://uguu.se/upload")
+      .catch(function(){ return textUrl(fetchTimeout("https://litterbox.catbox.moe/resources/internals/api.php", {method:"POST", body:litterForm()}, 25000), litterPattern); })
+      .catch(function(){ return textUrl(fetchTimeout("https://catbox.moe/user/api.php", {method:"POST", body:catboxForm()}, 25000), catboxPattern); })
+      .catch(function(){ return textUrl(fetchTimeout("https://corsproxy.io/?url=" + encodeURIComponent("https://catbox.moe/user/api.php"), {method:"POST", body:catboxForm()}, 30000), catboxPattern); })
+      .catch(function(){ return tryUguu("https://corsproxy.io/?url=" + encodeURIComponent("https://uguu.se/upload")); })
+      .catch(function(){ return null; });
   }
 
   fPhoto.addEventListener("change", function(){
@@ -1451,7 +1465,7 @@
         showToast("✅ " + added + (added === 1 ? " photo" : " photos") + " auto upload aayiduchu — friend-kum theriyum!");
       } else if (uploaded > 0){
         showToast("✅ " + uploaded + "/" + added + " photos upload aayiduchu" +
-          (temporary ? " (48 hours valid)" : "") + " — Save pannidu!");
+          (temporary ? " (konja neram valid, seekiram anupidu)" : "") + " — Save pannidu!");
       } else {
         showToast("⚠️ Auto upload mudiyala, photo indha phone-la mattum irukkum. Photo link paste pannu 🙏");
       }
