@@ -224,6 +224,33 @@
   #scratchCanvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
   .type-caret::after{content:"▍";color:var(--pink-deep);animation:caretBlink .8s steps(1) infinite}
   @keyframes caretBlink{50%{opacity:0}}
+
+  /* ===== pack 2: stars, cat follower, cannons, photo wall ===== */
+  .star-sky{position:relative;width:min(380px,94vw);height:300px;border-radius:22px;overflow:hidden;
+    background:linear-gradient(180deg,#1d1845,#3a2f73 60%,#6b4a8f);box-shadow:var(--shadow)}
+  .star-sky svg{position:absolute;inset:0;width:100%;height:100%}
+  .sky-star{position:absolute;transform:translate(-50%,-50%);background:none;border:none;cursor:pointer;
+    color:#cfd6ff;font-size:17px;padding:7px;line-height:1;text-shadow:0 0 8px rgba(190,200,255,.9);
+    animation:twinkle 2.4s ease-in-out infinite}
+  @keyframes twinkle{0%,100%{opacity:.45}50%{opacity:1}}
+  .sky-star.lit{color:#ffd166;font-size:25px;animation:none;
+    text-shadow:0 0 16px #ffd166,0 0 34px rgba(255,209,102,.85)}
+  .star-name{position:absolute;inset:auto 0 16px;text-align:center;color:#fff;font-weight:900;
+    font-size:clamp(24px,7vw,36px);letter-spacing:.06em;opacity:0;transform:translateY(14px) scale(.92);
+    transition:all .8s cubic-bezier(.2,1.5,.4,1);text-shadow:0 0 22px rgba(255,209,102,.95),0 3px 12px rgba(0,0,0,.5);
+    pointer-events:none;padding:0 14px}
+  .star-name.show{opacity:1;transform:none}
+  #catFollower{position:fixed;left:0;top:0;z-index:65;pointer-events:none;font-size:40px;line-height:1;
+    filter:drop-shadow(0 8px 12px rgba(120,70,100,.35));will-change:transform}
+  .cannon-piece{position:fixed;bottom:-14px;z-index:58;pointer-events:none;border-radius:2px}
+  .photo-wall{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:460px;padding:6px}
+  .wall-photo{background:#fff;padding:7px 7px 20px;border-radius:6px;box-shadow:0 12px 26px rgba(150,90,120,.28);
+    width:104px;animation:wallIn .7s cubic-bezier(.2,1.5,.4,1) both}
+  .wall-photo img{width:100%;height:90px;object-fit:cover;border-radius:3px;display:block}
+  .wall-photo .wall-emoji{height:90px;display:flex;align-items:center;justify-content:center;font-size:44px;
+    background:linear-gradient(160deg,#ffe3ec,#e6dcff);border-radius:3px}
+  @keyframes wallIn{from{opacity:0;transform:translateY(34px) rotate(0deg) scale(.8)}
+    to{opacity:1;transform:translateY(0) rotate(var(--tilt)) scale(1)}}
   @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;transition-duration:.01ms !important}}
 </style>
 </head>
@@ -236,7 +263,7 @@
 <div id="flash"></div>
 
 <main>
-  <div class="dots" id="dots" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <div class="dots" id="dots" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
 
   <!-- 1 · Gift -->
   <section class="screen active" data-screen>
@@ -368,10 +395,23 @@
       <canvas id="scratchCanvas"></canvas>
     </div>
     <p class="tap-hint" id="scratchHint">Finger vachu scratch pannu 🪙</p>
-    <button class="btn" id="scratchNext" data-next hidden>Final surprise 🎆</button>
+    <button class="btn" id="scratchNext" data-next hidden>Make a wish ⭐</button>
   </section>
 
-  <!-- 7 · Finale -->
+  <!-- 7 · Star constellation -->
+  <section class="screen" data-screen>
+    <p class="eyebrow">Make a wish</p>
+    <h1>Stars-a tap pannu ⭐</h1>
+    <p class="sub">7 stars tap panna, un constellation ready aagum!</p>
+    <div class="star-sky" id="starSky">
+      <svg id="starLines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="star-name" id="starName"><span data-to>Someone Special</span> ✨</div>
+    </div>
+    <p class="tap-hint" id="starHint">0 / 7 stars</p>
+    <button class="btn" id="starNext" data-next hidden>Final surprise 🎆</button>
+  </section>
+
+  <!-- 8 · Finale -->
   <section class="screen" data-screen>
     <p class="eyebrow">For your 2027</p>
     <h1>May this year be<br><span class="name">kind to you</span> 🌸</h1>
@@ -380,6 +420,7 @@
       <div class="wish"><span class="ico">💪</span><span><b>Quiet strength</b>Whatever comes, you will handle it — one day at a time.</span></div>
       <div class="wish"><span class="ico">🎉</span><span><b>Small celebrations</b>May your year be full of little wins worth dancing for.</span></div>
     </div>
+    <div class="photo-wall" id="photoWall" aria-label="Memory photo wall"></div>
     <p class="sub">Happy New Year, <span data-to>Someone Special</span>! 🎆<br>— <span data-from>Arun</span></p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">
       <button class="btn small" id="replayBtn">↺ Replay</button>
@@ -417,6 +458,7 @@
   </form>
 </dialog>
 
+<div id="catFollower" aria-hidden="true">🐱</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -484,7 +526,7 @@
     if (current === 2 && !document.getElementById("polaroid").hidden &&
         typeof startSlideshow === "function") startSlideshow();
     if (current === 5 && typeof initScratch === "function") initScratch();
-    if (current === screens.length-1){ burst(140); if (typeof launchFireworks === "function") launchFireworks(9); }
+    if (current === screens.length-1){ burst(140); if (typeof launchFireworks === "function") launchFireworks(9); if (typeof cannonBlast === "function") cannonBlast(); if (typeof renderPhotoWall === "function") renderPhotoWall(); }
   }
   document.querySelectorAll("[data-next]").forEach(function(btn){
     btn.addEventListener("click", function(){ show(current+1); });
@@ -553,7 +595,7 @@
           label.textContent = i < 3 ? "Get ready…" : "Happy New Year 2027!";
           num.classList.remove("zoom"); void num.offsetWidth; num.classList.add("zoom");
           if (navigator.vibrate) navigator.vibrate(i < 3 ? 30 : [60,40,120]);
-          if (i === 3) launchFireworks(7);
+          if (i === 3){ launchFireworks(7); if (typeof cannonBlast === "function") cannonBlast(); }
         }, i * 620);
       });
       setTimeout(function(){
@@ -758,7 +800,7 @@
     document.getElementById("letterTitle").textContent = "Sealed with love 💌";
     document.getElementById("letterCard").classList.remove("show");
     document.getElementById("letterNext").hidden = true;
-    resetBalloons(); resetScratch();
+    resetBalloons(); resetScratch(); if (typeof resetStars === "function") resetStars();
     show(0);
   });
 
@@ -1039,6 +1081,129 @@
       clearInterval(musicTimer);
     }
   });
+
+
+  /* ===== pack 2 ===== */
+  /* confetti cannons from both bottom corners */
+  function cannonBlast(){
+    var colors = ["#ff8fab","#ffd166","#b8e8d4","#d9c7f2","#7dd3fc","#f15f86"];
+    [0, 1].forEach(function(side){
+      for (var i=0;i<46;i++){
+        var piece = document.createElement("span");
+        piece.className = "cannon-piece";
+        var w = 6 + Math.random()*7;
+        piece.style.width = w + "px";
+        piece.style.height = (w * (0.45 + Math.random()*0.8)) + "px";
+        piece.style.background = colors[Math.floor(Math.random()*colors.length)];
+        piece.style.left = side ? "calc(100vw - 8px)" : "2px";
+        if (Math.random() < .3) piece.style.borderRadius = "50%";
+        document.body.appendChild(piece);
+        var dx = (side ? -1 : 1) * (60 + Math.random() * innerWidth * 0.42);
+        var up = -(innerHeight * (0.45 + Math.random()*0.45));
+        var anim = piece.animate([
+          {transform:"translate(0,0) rotate(0deg)", opacity:1},
+          {transform:"translate(" + (dx*0.72) + "px," + up + "px) rotate(" + (Math.random()*420-210) + "deg)", opacity:1, offset:.55},
+          {transform:"translate(" + dx + "px," + (up*0.25) + "px) rotate(" + (Math.random()*760-380) + "deg)", opacity:0}
+        ], {duration: 1700 + Math.random()*900, easing:"cubic-bezier(.16,.7,.3,1)", delay: Math.random()*160});
+        anim.onfinish = function(el){ return function(){ el.remove(); }; }(piece);
+      }
+    });
+    if (navigator.vibrate) navigator.vibrate([40,30,70]);
+  }
+
+  /* cat follows finger / mouse */
+  (function catFollower(){
+    var cat = document.getElementById("catFollower");
+    var tx = innerWidth/2, ty = innerHeight - 90, cx = tx, cy = ty, flip = 1, bob = 0;
+    function target(x, y){ tx = x; ty = y - 56; }
+    document.addEventListener("pointermove", function(e){ target(e.clientX, e.clientY); }, {passive:true});
+    document.addEventListener("pointerdown", function(e){ target(e.clientX, e.clientY); }, {passive:true});
+    (function loop(){
+      var dx = tx - cx, dy = ty - cy;
+      cx += dx * 0.075; cy += dy * 0.075;
+      if (Math.abs(dx) > 4) flip = dx < 0 ? -1 : 1;
+      bob += Math.min(Math.abs(dx) + Math.abs(dy), 40) * 0.012;
+      var hop = Math.abs(Math.sin(bob)) * -9;
+      var dialog = document.getElementById("editorDialog");
+      cat.style.opacity = (dialog && dialog.open) ? "0" : "1";
+      cat.style.transform = "translate(" + (cx - 20) + "px," + (cy + hop) + "px) scaleX(" + flip + ")";
+      requestAnimationFrame(loop);
+    })();
+  })();
+
+  /* star constellation */
+  var litStars = [];
+  (function buildStars(){
+    var sky = document.getElementById("starSky");
+    var lines = document.getElementById("starLines");
+    for (var i=0;i<26;i++){
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "sky-star"; b.textContent = "★";
+      var x = 6 + Math.random()*88, y = 7 + Math.random()*66;
+      b.style.left = x + "%"; b.style.top = y + "%";
+      b.style.animationDelay = (Math.random()*2.2) + "s";
+      b.setAttribute("aria-label", "Wish star");
+      (function(btn, px, py){
+        btn.addEventListener("click", function(){
+          if (btn.classList.contains("lit") || litStars.length >= 7) return;
+          btn.classList.add("lit");
+          if (litStars.length){
+            var prev = litStars[litStars.length-1];
+            var line = document.createElementNS("http://www.w3.org/2000/svg","line");
+            line.setAttribute("x1", prev.x); line.setAttribute("y1", prev.y);
+            line.setAttribute("x2", px); line.setAttribute("y2", py);
+            line.setAttribute("stroke", "rgba(255,209,102,.85)");
+            line.setAttribute("stroke-width", ".55");
+            lines.appendChild(line);
+          }
+          litStars.push({x:px, y:py});
+          document.getElementById("starHint").textContent = litStars.length + " / 7 stars";
+          if (navigator.vibrate) navigator.vibrate(18);
+          if (litStars.length >= 7){
+            document.getElementById("starName").classList.add("show");
+            document.getElementById("starHint").textContent = "Un constellation ready ✨ Wish pannidu!";
+            document.getElementById("starNext").hidden = false;
+            launchFireworks(5); cannonBlast();
+          }
+        });
+      })(b, x, y);
+      sky.appendChild(b);
+    }
+  })();
+  function resetStars(){
+    litStars = [];
+    document.querySelectorAll(".sky-star.lit").forEach(function(el){ el.classList.remove("lit"); });
+    document.getElementById("starLines").innerHTML = "";
+    document.getElementById("starName").classList.remove("show");
+    document.getElementById("starHint").textContent = "0 / 7 stars";
+    document.getElementById("starNext").hidden = true;
+  }
+
+  /* photo wall finale */
+  function renderPhotoWall(){
+    var wall = document.getElementById("photoWall");
+    if (!wall) return;
+    wall.innerHTML = "";
+    var items = (typeof slides !== "undefined" && slides.length)
+      ? slides.slice(0, 10).map(function(sl){ return {src: sl.src}; })
+      : [{emoji:"🎆"},{emoji:"🐱"},{emoji:"💖"},{emoji:"🌸"}];
+    items.forEach(function(it, i){
+      var card = document.createElement("div");
+      card.className = "wall-photo";
+      card.style.setProperty("--tilt", ((i % 2 ? 1 : -1) * (2 + (i % 3))) + "deg");
+      card.style.animationDelay = (i * 0.13) + "s";
+      if (it.src){
+        var img = document.createElement("img");
+        img.src = it.src; img.alt = "Memory " + (i+1);
+        card.appendChild(img);
+      } else {
+        var e = document.createElement("div");
+        e.className = "wall-emoji"; e.textContent = it.emoji;
+        card.appendChild(e);
+      }
+      wall.appendChild(card);
+    });
+  }
 
   /* editor */
   var dialog = document.getElementById("editorDialog");
