@@ -1438,7 +1438,21 @@
     }
     var catboxPattern = /https:\/\/files\.catbox\.moe\/[A-Za-z0-9._-]+/;
     var litterPattern = /https:\/\/litter\.catbox\.moe\/[A-Za-z0-9._-]+/;
-    return tryUguu("https://uguu.se/upload")
+    function tryServer(){
+      if (!/netlify\.app$/.test(location.hostname)) return Promise.reject(new Error("not netlify"));
+      return fetchTimeout("/api/upload-photo", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({image: dataUrl})
+      }, 40000).then(function(r){ return r.json(); }).then(function(j){
+        if (!j || !j.url) throw new Error("server upload failed");
+        return verifyImage(j.url).then(function(url){
+          return {url:url, temporary: !!j.temporary};
+        });
+      });
+    }
+    return tryServer()
+      .catch(function(){ return tryUguu("https://uguu.se/upload"); })
       .catch(function(){ return textUrl(fetchTimeout("https://litterbox.catbox.moe/resources/internals/api.php", {method:"POST", body:litterForm()}, 25000), litterPattern); })
       .catch(function(){ return textUrl(fetchTimeout("https://catbox.moe/user/api.php", {method:"POST", body:catboxForm()}, 25000), catboxPattern); })
       .catch(function(){ return textUrl(fetchTimeout("https://corsproxy.io/?url=" + encodeURIComponent("https://catbox.moe/user/api.php"), {method:"POST", body:catboxForm()}, 30000), catboxPattern); })

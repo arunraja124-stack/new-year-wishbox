@@ -6,3 +6,8 @@
   from = "/api/drive-photo"
   to = "/.netlify/functions/drive-photo"
   status = 200
+
+[[redirects]]
+  from = "/api/upload-photo"
+  to = "/.netlify/functions/upload-photo"
+  status = 200
