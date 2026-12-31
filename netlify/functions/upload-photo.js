@@ -47,6 +47,60 @@ exports.handler = async (event) => {
       if (!url) throw new Error("pomf " + r.status);
       return { url };
     },
+    async () => {
+      const r = await postForm("https://envs.sh", { file: "__FILE__" });
+      const m = r.text.trim().match(/https:\/\/[^\s]+/);
+      if (!m) throw new Error("envs " + r.status + " " + r.text.slice(0, 80));
+      return { url: m[0] };
+    },
+    async () => {
+      const r = await postForm("https://x0.at", { file: "__FILE__" });
+      const m = r.text.trim().match(/https:\/\/[^\s]+/);
+      if (!m) throw new Error("x0 " + r.status + " " + r.text.slice(0, 80));
+      return { url: m[0] };
+    },
+    async () => {
+      const r = await postForm("https://ttm.sh", { file: "__FILE__" });
+      const m = r.text.trim().match(/https:\/\/[^\s]+/);
+      if (!m) throw new Error("ttm " + r.status + " " + r.text.slice(0, 80));
+      return { url: m[0] };
+    },
+    async () => {
+      const r = await postForm("https://fars.ee", { file: "__FILE__" });
+      const m = r.text.trim().match(/https:\/\/[^\s]+/);
+      if (!m) throw new Error("farsee " + r.status + " " + r.text.slice(0, 80));
+      return { url: m[0] };
+    },
+    async () => {
+      const r = await postForm("https://tmp.ninja/upload.php", { "files[]": "__FILE__" });
+      const j = JSON.parse(r.text);
+      const url = j && j.files && j.files[0] && j.files[0].url;
+      if (!url) throw new Error("tmpninja " + r.status + " " + r.text.slice(0, 80));
+      return { url, temporary: true };
+    },
+    async () => {
+      const bin = "wishbox" + Math.random().toString(36).slice(2, 12);
+      const name = "wishbox-photo.jpg";
+      const res = await fetch(`https://filebin.net/${bin}/${name}`, {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg" },
+        body: buf,
+      });
+      if (!res.ok) throw new Error("filebin " + res.status);
+      return { url: `https://filebin.net/${bin}/${name}`, temporary: true };
+    },
+    async () => {
+      const srv = await (await fetch("https://api.gofile.io/servers")).json();
+      const server = srv && srv.data && srv.data.servers && srv.data.servers[0] && srv.data.servers[0].name;
+      if (!server) throw new Error("gofile no server");
+      const fd = new FormData();
+      fd.append("file", new Blob([buf], { type: "image/jpeg" }), "wishbox-photo.jpg");
+      const res = await fetch(`https://${server}.gofile.io/contents/uploadfile`, { method: "POST", body: fd });
+      const j = await res.json();
+      const url = j && j.data && j.data.directLink;
+      if (!url) throw new Error("gofile " + res.status);
+      return { url, temporary: true };
+    },
   ];
 
   for (const attempt of attempts) {
