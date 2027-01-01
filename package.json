@@ -1,0 +1,7 @@
+{
+  "name": "new-year-wishbox",
+  "private": true,
+  "dependencies": {
+    "@netlify/blobs": "^8.0.0"
+  }
+}

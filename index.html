@@ -467,6 +467,7 @@
     <label for="fPhoto">Photos (manual — indha phone-la mattum preview)</label>
     <input type="file" id="fPhoto" accept="image/*" multiple>
     <div class="preview-strip" id="previewStrip"></div>
+    <button type="button" class="btn small" id="uploadPhotosBtn">☁️ Upload photos (friend-ku theriyum)</button>
     <button type="button" class="btn small ghost" id="removePhotosBtn">🗑️ Remove all photos (fresh)</button>
     <p class="photo-count" id="photoCount"></p>
     <label for="fPhotoLinks">Photo links (friend-kum theriyum! 🔗)</label>
@@ -1484,6 +1485,48 @@
       showToast(added + (added === 1 ? " photo" : " photos") + " added 🎞️ Friend-ku theriyanum-na keezha photo link paste pannu");
     });
     fPhoto.value = "";
+  });
+
+  document.getElementById("uploadPhotosBtn").addEventListener("click", function(){
+    var pending = slides.filter(function(sl){ return sl.src.indexOf("data:") === 0; });
+    if (!pending.length){
+      showToast(slides.length ? "Photos already link-la irukku ✅ Save pannidu" : "First photo select pannu 📸");
+      return;
+    }
+    if (!/netlify\.app$/.test(location.hostname)){
+      showToast("Upload Netlify link-la dhaan work aagum: new-year-wishbox.netlify.app");
+      return;
+    }
+    showToast("Upload pandren… ☁️ wait pannu");
+    var chain = Promise.resolve(), done = 0;
+    pending.forEach(function(sl){
+      chain = chain.then(function(){
+        return fetch("/api/store-photo", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({image: sl.src})
+        }).then(function(r){ return r.json(); }).then(function(j){
+          if (!j || !j.url) throw new Error("upload failed");
+          var full = location.origin + j.url;
+          sl.src = full;
+          if (state.photoLinks.indexOf(full) === -1) state.photoLinks.push(full);
+          done++;
+        });
+      }).catch(function(){});
+    });
+    chain.then(function(){
+      fPhotoLinks.value = state.photoLinks.join("\n");
+      photoDirty = true;
+      saveDevicePhotos();
+      renderSlide();
+      if (done === pending.length){
+        showToast("✅ " + done + (done === 1 ? " photo" : " photos") + " upload aayiduchu — Save panni link anupu!");
+      } else if (done > 0){
+        showToast("⚠️ " + done + "/" + pending.length + " dhaan upload aachu, marubadiyum try pannu");
+      } else {
+        showToast("⚠️ Upload mudiyala, internet check panni marubadiyum try pannu");
+      }
+    });
   });
   document.getElementById("removePhotosBtn").addEventListener("click", function(){
     clearPhotosFresh();
