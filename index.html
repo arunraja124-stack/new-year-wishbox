@@ -531,7 +531,7 @@
   }, true);
   state.photoLinks = (params.get("photos") || "").split("|")
     .map(normalizePhotoLink)
-    .filter(function(u){ return /^https?:\/\//.test(u); })
+    .filter(function(u){ return /^(https?:\/\/|\/api\/)/.test(u); })
     .slice(0, 10);
   var demoMode = params.get("demo") === "1";
 
@@ -543,6 +543,24 @@
     document.title = "A New Year Surprise for " + state.to + " 🎁";
   }
   applyState();
+  var giftCode = params.get("g");
+  if (giftCode && /netlify\.app$/.test(location.hostname)){
+    fetch("/api/gift/" + encodeURIComponent(giftCode))
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if (!d || !d.to) return;
+        state.to = d.to; state.from = d.from || state.from;
+        state.caption = d.caption || state.caption;
+        state.letter = d.letter || state.letter;
+        state.lock = !!d.lock;
+        state.photoLinks = (d.photos || []).map(normalizePhotoLink)
+          .filter(function(u){ return /^(https?:\/\/|\/api\/)/.test(u); }).slice(0, 10);
+        applyState();
+        if (state.photoLinks.length && typeof setSlides === "function"){
+          setSlides(state.photoLinks.map(function(src){ return {src: src}; }));
+        }
+      }).catch(function(){});
+  }
 
   /* floating sparkles */
   var icons = ["✨","⭐","💖","🎈","🌸"];
@@ -895,12 +913,30 @@
       navigator.clipboard.writeText(text).then(done, function(){ window.prompt("Copy your link:", text); });
     } else { window.prompt("Copy your link:", text); }
   }
+  function shortLink(){
+    if (!/netlify\.app$/.test(location.hostname)) return Promise.resolve(personalLink());
+    return fetch("/api/gift", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        to: state.to, from: state.from, caption: state.caption,
+        letter: state.letter, lock: state.lock,
+        photos: (state.photoLinks || []).map(function(u){
+          return u.indexOf("/api/") === 0 ? location.origin + u : u;
+        })
+      })
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (!j || !j.code) throw new Error("no code");
+      return location.origin + "/?g=" + j.code;
+    }).catch(function(){ return personalLink(); });
+  }
   document.getElementById("shareBtn").addEventListener("click", function(){
-    var link = personalLink();
+    shortLink().then(function(link){
     if (navigator.share){
       navigator.share({title: document.title, text: "I made a tiny New Year surprise for you 🎁", url: link})
         .catch(function(){});
     } else { copyText(link, "Link copied! Send it to " + state.to + " 💌"); }
+    });
   });
 
 
@@ -1540,7 +1576,7 @@
     state.lock = fLock.checked;
     var newLinks = fPhotoLinks.value.split(/\n+/)
       .map(normalizePhotoLink)
-      .filter(function(u){ return /^https?:\/\//.test(u); })
+      .filter(function(u){ return /^(https?:\/\/|\/api\/)/.test(u); })
       .slice(0, MAX_PHOTOS);
     if (newLinks.join("|") !== (state.photoLinks || []).join("|")){
       state.photoLinks = newLinks;
@@ -1552,9 +1588,8 @@
       }
     }
     applyState();
-    history.replaceState(null, "", personalLink());
     dialog.close();
-    copyText(personalLink(), "Personal link copied! Send it to " + state.to + " 🎁");
+    shortLink().then(function(link){ history.replaceState(null, "", link); copyText(link, "Personal link copied! Send it to " + state.to + " 🎁"); });
     if (photoDirty){
       /* jump straight to the polaroid so the new photo is seen at once */
       photoDirty = false;
