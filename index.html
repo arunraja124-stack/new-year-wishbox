@@ -931,6 +931,10 @@
     }).catch(function(){ return personalLink(); });
   }
   document.getElementById("shareBtn").addEventListener("click", function(){
+    if (slides.some(function(sl){ return sl.src.indexOf("data:") === 0; })){
+      showToast("⚠️ Photo innum upload aagala — Customize-la ☁️ Upload tap pannu, illana friend-ku theriyadhu!");
+      return;
+    }
     shortLink().then(function(link){
     if (navigator.share){
       navigator.share({title: document.title, text: "I made a tiny New Year surprise for you 🎁", url: link})
@@ -1569,6 +1573,10 @@
     showToast("Photos remove aayiduchu, fresh ✨");
   });
   document.getElementById("editorSave").addEventListener("click", function(){
+    if (slides.some(function(sl){ return sl.src.indexOf("data:") === 0; })){
+      showToast("⚠️ Photo innum upload aagala — Customize-la ☁️ Upload tap pannu, illana friend-ku theriyadhu!");
+      return;
+    }
     state.to = fTo.value.trim() || DEFAULTS.to;
     state.from = fFrom.value.trim() || DEFAULTS.from;
     state.caption = fCaption.value.trim() || DEFAULTS.caption;
